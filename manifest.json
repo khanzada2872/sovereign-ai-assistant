@@ -1,0 +1,10 @@
+{
+  "name": "Sovereign — Personal AI Workspace",
+  "short_name": "Sovereign",
+  "description": "A local-first assistant prototype with encrypted memory and permission-first controls.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#0e120f",
+  "theme_color": "#101510",
+  "icons": []
+}

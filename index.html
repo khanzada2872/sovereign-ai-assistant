@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101510">
+  <meta name="description" content="A local-first personal assistant prototype with encrypted memory and permission-first controls.">
+  <link rel="manifest" href="manifest.json">
+  <link rel="stylesheet" href="styles.css">
+  <title>Sovereign — Personal AI workspace</title>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#home" aria-label="Sovereign home"><span class="brand-mark">S</span><span>SOVEREIGN<small>PERSONAL AI WORKSPACE</small></span></a>
+    <div class="top-status"><span class="status-dot"></span><span>LOCAL MODE</span><span class="divider"></span><span id="vault-state">Vault locked</span></div>
+    <button class="icon-button" id="lock-button" title="Lock vault" aria-label="Lock vault">◈</button>
+  </header>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="side-label">WORKSPACE</div>
+      <button class="nav-item active" data-view="home"><span>⌂</span> Overview</button>
+      <button class="nav-item" data-view="memory"><span>▤</span> Memory <b id="memory-count">0</b></button>
+      <button class="nav-item" data-view="agents"><span>✣</span> AI brain</button>
+      <button class="nav-item" data-view="controls"><span>⌘</span> Connected tools</button>
+      <button class="nav-item" data-view="settings"><span>⚙</span> Sovereign settings</button>
+      <div class="side-bottom"><div class="avatar">K</div><div><strong>Administrator</strong><small>Only you can authorize actions</small></div></div>
+    </aside>
+    <main id="main-content">
+      <section class="view active" id="view-home">
+        <div class="welcome-row"><div><div class="eyebrow">YOUR PRIVATE WORKSPACE <span class="live-pill"><i></i> RUNNING LOCALLY</span></div><h1>Think ahead.<br><em>Stay in control.</em></h1><p class="intro">A private assistant prototype. Your encrypted memory stays in this browser; external actions are not enabled.</p></div><div class="orb" aria-hidden="true"><div class="orb-core">S</div></div></div>
+        <div class="stats-grid"><article class="stat-card"><span class="stat-icon">▤</span><span class="stat-label">PRIVATE MEMORIES</span><strong id="home-memory-count">0</strong><small>Encrypted on this device</small></article><article class="stat-card"><span class="stat-icon">✣</span><span class="stat-label">SPECIALIST AGENTS</span><strong>03</strong><small>Local prototype agents</small></article><article class="stat-card"><span class="stat-icon">⌁</span><span class="stat-label">PENDING APPROVALS</span><strong id="approval-count">0</strong><small>Nothing runs without you</small></article></div>
+        <div class="section-heading"><div><div class="eyebrow">LOCAL ASSISTANT</div><h2>What would you like to work on?</h2></div><span class="offline-tag">◎ OFFLINE-READY</span></div>
+        <div class="assistant-card"><div class="assistant-avatar">✣</div><div class="assistant-content"><div class="assistant-meta"><strong>Sovereign Brain</strong><span>Local planner · no cloud AI connected</span></div><div id="chat-log" class="chat-log"><div class="chat-message assistant-message">I can help organize ideas and search your private memory. Try “remember that …” to save a note. I won’t control devices or run code in this prototype.</div></div><form id="chat-form" class="chat-form"><label class="sr-only" for="chat-input">Message the local assistant</label><input id="chat-input" autocomplete="off" placeholder="Ask, plan, or say “remember that …”"><button class="send-button" type="submit" aria-label="Send message">↑</button></form><div class="helper-text">Local demo logic · Your message is not sent to a server</div></div></div>
+        <div class="section-heading agents-heading"><div><div class="eyebrow">COORDINATED INTELLIGENCE</div><h2>Your AI team</h2></div><button class="text-button" data-goto="agents">View team →</button></div>
+        <div class="agent-grid"><article class="agent-card"><div class="agent-icon mint">◉</div><div><strong>Planner</strong><small>Breaks requests into clear steps</small></div><span class="agent-state">READY</span></article><article class="agent-card"><div class="agent-icon violet">⌕</div><div><strong>Memory</strong><small>Finds relevant saved context</small></div><span class="agent-state">READY</span></article><article class="agent-card"><div class="agent-icon amber">◇</div><div><strong>Safety</strong><small>Checks approvals and boundaries</small></div><span class="agent-state">READY</span></article></div>
+        <div class="notice"><span>ⓘ</span><p><strong>Prototype boundaries.</strong> “Agents” are UI-level local roles, not separate AI models. Device access, predictive monitoring, and self-building code execution are intentionally disabled.</p></div>
+      </section>
+      <section class="view" id="view-memory">
+        <div class="page-head"><div><div class="eyebrow">PRIVATE KNOWLEDGE</div><h1>Your memory</h1><p>Notes are encrypted before they are stored in this browser.</p></div><span class="offline-tag">▤ LOCAL VAULT</span></div>
+        <div class="memory-composer"><label for="memory-input">Add a memory</label><textarea id="memory-input" rows="3" placeholder="A preference, idea, or detail you want to remember…"></textarea><div class="form-row"><span class="helper-text">Avoid storing passwords or highly sensitive information.</span><button class="primary-button" id="save-memory">Save encrypted note</button></div></div>
+        <div class="memory-toolbar"><input id="memory-search" placeholder="Search your memories…" aria-label="Search memories"><span id="memory-result-count" class="muted"></span></div>
+        <div id="memory-list" class="memory-list"></div>
+      </section>
+      <section class="view" id="view-agents">
+        <div class="page-head"><div><div class="eyebrow">MULTI-AGENT ORCHESTRATION</div><h1>AI brain</h1><p>Focused roles under one permission and audit layer.</p></div><span class="offline-tag">LOCAL PROTOTYPE</span></div>
+        <div class="agent-list"><article class="large-agent"><div class="agent-icon mint">◉</div><div class="large-agent-copy"><div class="agent-title"><h2>Planner</h2><span class="agent-state">READY</span></div><p>Turns a request into an understandable plan. This MVP uses local rules and does not call an AI model.</p><div class="capability-tags"><span>Task breakdown</span><span>Local only</span></div></div></article><article class="large-agent"><div class="agent-icon violet">⌕</div><div class="large-agent-copy"><div class="agent-title"><h2>Memory</h2><span class="agent-state">READY</span></div><p>Searches notes you have saved in your encrypted browser vault.</p><div class="capability-tags"><span>Encrypted notes</span><span>Device-local</span></div></div></article><article class="large-agent"><div class="agent-icon amber">◇</div><div class="large-agent-copy"><div class="agent-title"><h2>Safety reviewer</h2><span class="agent-state">READY</span></div><p>Explains which capabilities are disabled and keeps external actions behind explicit authorization.</p><div class="capability-tags"><span>Permission-first</span><span>No autonomous actions</span></div></div></article></div>
+        <div class="notice"><span>✣</span><p>Connecting real specialist models requires choosing providers, hardware, and cost limits. No model credentials or network calls are configured here.</p></div>
+      </section>
+      <section class="view" id="view-controls">
+        <div class="page-head"><div><div class="eyebrow">EXPLICIT AUTHORIZATION</div><h1>Connected tools</h1><p>Nothing can access your phone, computer, files, apps, or devices yet.</p></div><span class="offline-tag">0 CONNECTIONS</span></div>
+        <div class="tool-list"><article class="tool-row"><div class="tool-icon">▧</div><div class="tool-copy"><strong>Files and folders</strong><small>Browse or change files only after a future explicit grant.</small></div><span class="disabled-pill">NOT CONNECTED</span></article><article class="tool-row"><div class="tool-icon">▣</div><div class="tool-copy"><strong>Android and PC</strong><small>No remote control, shell, or device bridge is present.</small></div><span class="disabled-pill">NOT CONNECTED</span></article><article class="tool-row"><div class="tool-icon">⌘</div><div class="tool-copy"><strong>Apps and services</strong><small>No third-party accounts or integrations are linked.</small></div><span class="disabled-pill">NOT CONNECTED</span></article></div>
+        <div class="security-callout"><div class="security-symbol">◇</div><div><strong>Permission boundary is active</strong><p>Integrations must be added individually with limited scopes and a visible approval step. There is no “allow everything” mode in this prototype.</p></div></div>
+      </section>
+      <section class="view" id="view-settings">
+        <div class="page-head"><div><div class="eyebrow">OWNER CONTROL</div><h1>Sovereign settings</h1><p>Your vault and authority controls.</p></div><span class="offline-tag">ADMIN: YOU</span></div>
+        <div class="settings-card"><div class="settings-row"><div><strong>Encrypted memory vault</strong><p>Notes are encrypted with a password-derived key using Web Crypto (AES-GCM).</p></div><span class="enabled-pill">ON DEVICE</span></div><div class="settings-row"><div><strong>Core rules</strong><p>This app cannot rewrite its own policy or grant itself new permissions.</p></div><span class="enabled-pill">OWNER-ONLY</span></div><div class="settings-row"><div><strong>Network access</strong><p>No AI provider, analytics, or cloud sync is configured in this MVP.</p></div><span class="disabled-pill">DISABLED</span></div><div class="settings-row"><div><strong>Predictive insights</strong><p>Not enabled. This prototype does not monitor activity or collect background signals.</p></div><span class="disabled-pill">DISABLED</span></div></div>
+        <div class="backup-card"><div><div class="eyebrow">PORTABLE MEMORY</div><h2>Encrypted backup</h2><p>Export an encrypted vault file to move your notes to another device. Keep your passphrase safe: there is no recovery service.</p></div><div class="backup-actions"><button class="secondary-button" id="export-backup">↓ Export encrypted backup</button><button class="secondary-button" id="import-backup">↑ Import backup</button><input id="backup-file" type="file" accept="application/json,.json" hidden></div></div>
+        <div class="danger-card"><div><strong>Lock this vault</strong><p>Clear the encryption key from this page's memory. Your encrypted data stays in browser storage.</p></div><button class="secondary-button" id="settings-lock">Lock now</button></div>
+        <div class="notice"><span>ⓘ</span><p>Browser storage can be deleted by the browser or device. Export encrypted backups regularly. This prototype has no server-side recovery or multi-device sync.</p></div>
+      </section>
+    </main>
+  </div>
+  <div id="vault-gate" class="vault-gate" role="dialog" aria-modal="true" aria-labelledby="gate-title"><div class="gate-card"><div class="gate-logo">S</div><div class="eyebrow">PRIVATE BY DESIGN</div><h1 id="gate-title">Unlock your vault</h1><p id="gate-description">Your notes stay encrypted on this device. Choose a strong passphrase you can remember.</p><form id="vault-form"><label for="vault-password">Passphrase</label><input id="vault-password" type="password" minlength="8" autocomplete="current-password" required placeholder="At least 8 characters"><label id="confirm-label" for="vault-confirm" hidden>Confirm passphrase</label><input id="vault-confirm" type="password" minlength="8" autocomplete="new-password" placeholder="Confirm passphrase" hidden><button class="primary-button full-button" id="vault-submit" type="submit">Create private vault</button><p id="vault-error" class="error-text" role="alert"></p></form><div class="gate-foot">Encryption runs in your browser · No account required</div></div></div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="app.js" defer></script>
+</body>
+</html>
