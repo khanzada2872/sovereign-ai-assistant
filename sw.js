@@ -1,6 +1,6 @@
 'use strict';
 const CACHE = 'sovereign-shell-v1';
-const ASSETS = ['./', './index.html', './styles.css', './app.js', './manifest.json'];
+const ASSETS = ['./', './index.html', './styles.css', './app.js', './manifest.json', './favicon.svg'];
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(ASSETS)).then(() => self.skipWaiting()));
 });

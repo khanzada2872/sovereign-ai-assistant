@@ -10,13 +10,13 @@ Serve this directory over `localhost` (Web Crypto and service workers require a 
 python3 -m http.server 8080
 ```
 
-Open <http://localhost:8080>. On first use, create a passphrase of at least eight characters. Notes are encrypted in the browser with AES-GCM; the encryption key is derived with PBKDF2 and is not stored. Export an encrypted JSON backup from **Sovereign settings** to move the vault to another device. Use the same passphrase when importing it.
+Open <http://localhost:8080>. On first use, create a passphrase of at least eight characters. Notes are encrypted in the browser with AES-GCM; the encryption key is derived with PBKDF2 and is not stored. Export an encrypted JSON backup from **Sovereign settings** to move the vault to another device. During import, enter the passphrase that encrypted that backup; the imported vault then uses that passphrase.
 
 ## What works in this MVP
 
 - Responsive, installable-style dashboard and offline app shell.
 - Browser-local encrypted notes, search, delete, and encrypted backup import/export.
-- Local demo planner and memory lookup; no server or AI provider is contacted.
+- Local demo planner and memory lookup; the app makes no network requests.
 - Permission status, owner-only policy boundary, and agent-role overview.
 
 ## Deliberate limits
@@ -25,4 +25,4 @@ This is a prototype, not an autonomous agent or a security-audited password mana
 
 ## Implementation
 
-Static HTML/CSS/JavaScript, no build step or runtime dependencies. The service worker caches the application shell for offline reopening after the first successful load. Google Fonts are optional; the page falls back to system fonts when offline.
+Static HTML/CSS/JavaScript, no build step, external fonts, or runtime dependencies. The service worker caches the application shell for offline reopening after the first successful load.

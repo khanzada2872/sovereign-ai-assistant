@@ -112,7 +112,6 @@ async function submitMessage(text) {
 }
 function setGateMode(newVault) {
   isNewVault = newVault;
-  $('#vault-title');
   $('#gate-title').textContent = newVault ? 'Create your private vault' : 'Unlock your vault';
   $('#gate-description').textContent = newVault ? 'Choose a strong passphrase. It encrypts your notes on this device; there is no reset or recovery service.' : 'Enter your passphrase to decrypt your private notes on this device.';
   $('#vault-confirm').hidden = !newVault;
@@ -159,6 +158,8 @@ function lockVault() {
   vaultData = { memories: [], proposals: [], audit: [] };
   updateCounts();
   $('#memory-list').innerHTML = '';
+  $('#memory-input').value = '';
+  $('#chat-input').value = '';
   $('#chat-log').innerHTML = '<div class="chat-message assistant-message">Unlock your vault to use local memory.</div>';
   setGateMode(false);
 }
@@ -175,9 +176,9 @@ async function exportBackup() {
   await persistVault();
   showToast('Encrypted backup exported. Keep it private.');
 }
-async function importBackup(file) {
+async function importBackup(file, passphrase) {
   const incoming = JSON.parse(await file.text());
-  const unlocked = await decryptVault(incoming, $('#vault-password').value);
+  const unlocked = await decryptVault(incoming, passphrase);
   vaultKey = unlocked.key;
   vaultData = unlocked.data;
   localStorage.setItem(STORAGE_KEY, JSON.stringify(incoming));
@@ -223,7 +224,9 @@ function bindEvents() {
     const file = event.target.files[0];
     if (!file) return;
     if (!confirm('Replace this browser vault with the selected encrypted backup?')) { event.target.value = ''; return; }
-    try { await importBackup(file); } catch (error) { showToast(error.name === 'OperationError' ? 'Backup passphrase is incorrect.' : `Import failed: ${error.message}`); }
+    const passphrase = window.prompt('Enter the passphrase used to encrypt this backup:');
+    if (passphrase === null) { event.target.value = ''; return; }
+    try { await importBackup(file, passphrase); } catch (error) { showToast(error.name === 'OperationError' ? 'Backup passphrase is incorrect.' : `Import failed: ${error.message}`); }
     event.target.value = '';
   });
 }
