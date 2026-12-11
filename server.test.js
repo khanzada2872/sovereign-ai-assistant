@@ -3,6 +3,27 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createServer } = require('./server');
+const { findPotentialRecurrences } = require('./insights');
+
+test('estimates recurrence only from three consistent saved-note timestamps', () => {
+  const day = 86400000;
+  const now = Date.UTC(2026, 0, 1);
+  const note = (daysAgo) => ({ text: 'Weekly planning note', createdAt: new Date(now - daysAgo * day).toISOString() });
+
+  const predictions = findPotentialRecurrences([note(41), note(27), note(13)], now);
+  assert.equal(predictions.length, 1);
+  assert.equal(predictions[0].medianGap, 14);
+  assert.equal(predictions[0].nextDate, now + day);
+});
+
+test('does not forecast from too few or irregular saved-note timestamps', () => {
+  const day = 86400000;
+  const now = Date.UTC(2026, 0, 1);
+  const note = (daysAgo) => ({ text: 'Monthly reminder', createdAt: new Date(now - daysAgo * day).toISOString() });
+
+  assert.deepEqual(findPotentialRecurrences([note(30), note(15)], now), []);
+  assert.deepEqual(findPotentialRecurrences([note(72), note(63), note(20), note(5)], now), []);
+});
 
 test('serves app shell with restrictive browser security headers', async (context) => {
   const server = createServer();

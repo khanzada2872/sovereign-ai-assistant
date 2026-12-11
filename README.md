@@ -29,8 +29,9 @@ Cloud AI is optional and disabled by default. To enable it, configure `OPENAI_AP
 - **Multi-role AI:** planner, memory analyst, and safety reviewer work in sequence using selected local Ollama models or a per-message opt-in cloud model. Saved notes are included only as relevant context to the local service.
 - **Offline shell:** service worker caches the app after the first visit. Vault and deterministic planning remain available offline; Ollama AI requires the local service and installed model.
 - **Selected-file assistance:** a user-selected text file (up to 256 KB) is read only after the user clicks Analyze and is sent only to local Ollama. No directory browsing or file writes.
-- **Opt-in insights:** on-demand repetition counts over saved notes. No background monitoring or predictive claims.
-- **Supervised code drafts:** local model can draft a small module for review and download. Generated code is never executed, installed, or allowed to modify app policy.
+- **Opt-in insights:** on-demand repetition counts and cautious recurrence estimates after three or more regularly spaced copies of a saved note. Estimates use only saved timestamps; there is no background monitoring.
+- **Supervised code drafts:** local model can draft a small module; drafts are stored in the encrypted vault and can be reviewed, downloaded, or deleted. Generated code is never executed, installed, or allowed to modify app policy.
+- **Encrypted activity log:** recent memory, backup, file-analysis, and code-draft events remain inside the encrypted vault.
 
 ## Security and scope
 

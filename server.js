@@ -12,6 +12,7 @@ const STATIC_FILES = new Map([
   ['/index.html', ['index.html', 'text/html; charset=utf-8']],
   ['/styles.css', ['styles.css', 'text/css; charset=utf-8']],
   ['/app.js', ['app.js', 'text/javascript; charset=utf-8']],
+  ['/insights.js', ['insights.js', 'text/javascript; charset=utf-8']],
   ['/manifest.json', ['manifest.json', 'application/manifest+json']],
   ['/favicon.svg', ['favicon.svg', 'image/svg+xml']],
   ['/sw.js', ['sw.js', 'text/javascript; charset=utf-8']],
