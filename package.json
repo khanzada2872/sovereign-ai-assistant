@@ -1,0 +1,13 @@
+{
+  "name": "sovereign-ai-assistant",
+  "version": "0.2.0",
+  "private": true,
+  "description": "A local-first personal assistant with encrypted memory and permission-first AI tools",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

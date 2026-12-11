@@ -1,28 +1,49 @@
 # Sovereign — Personal AI Workspace
 
-A small local-first prototype based on the product vision: independent planning, specialist roles, portable memory, offline availability, and owner-controlled permissions.
+Local-first personal assistant with encrypted browser memory, role-based local AI, offline app shell, and explicit limits on what the AI can do.
 
-## Run locally
+## Run it
 
-Serve this directory over `localhost` (Web Crypto and service workers require a secure context):
+Requirements: Node.js 20 or newer. For local AI, install [Ollama](https://ollama.com/) and at least one model supported by your hardware.
 
 ```sh
-python3 -m http.server 8080
+npm start
 ```
 
-Open <http://localhost:8080>. On first use, create a passphrase of at least eight characters. Notes are encrypted in the browser with AES-GCM; the encryption key is derived with PBKDF2 and is not stored. Export an encrypted JSON backup from **Sovereign settings** to move the vault to another device. During import, enter the passphrase that encrypted that backup; the imported vault then uses that passphrase.
+Open <http://127.0.0.1:8080>. Create a strong vault passphrase (minimum eight characters). To change the port, set `PORT` before `npm start`.
 
-## What works in this MVP
+In another terminal, download an Ollama model, for example:
 
-- Responsive, installable-style dashboard and offline app shell.
-- Browser-local encrypted notes, search, delete, and encrypted backup import/export.
-- Local demo planner and memory lookup; the app makes no network requests.
-- Permission status, owner-only policy boundary, and agent-role overview.
+```sh
+ollama pull qwen2.5:3b
+```
 
-## Deliberate limits
+Open **AI brain → Check local models** and choose a model for each role. Different models can be selected for planner, analyst, and reviewer. They may also use the same local model with distinct instructions. The AI brain sends local prompts only to Ollama at `127.0.0.1:11434`; if Ollama is unavailable, the assistant falls back to local rules.
 
-This is a prototype, not an autonomous agent or a security-audited password manager. The “agents” are UI-level roles and the planner is deterministic demo logic, not an LLM. No Android/PC control, file access, third-party integrations, predictive monitoring, generated-code execution, cloud sync, or cross-device key recovery is implemented. Browser storage may be cleared; keep encrypted backups safe. Use a unique strong passphrase and do not store credentials or highly sensitive data here.
+Cloud AI is optional and disabled by default. To enable it, configure `OPENAI_API_KEY` in the environment of the local Node server before starting it (`OPENAI_MODEL` optionally selects a compatible chat model; default `gpt-4o-mini`). Never commit the key or enter it into the browser. The user must check **Use optional cloud AI for my next message** each time. That request and the agent's derived drafts are sent through the fixed OpenAI API endpoint; saved memory and selected file contents are excluded. The three specialist calls may incur provider charges and are subject to that provider's data policies. If no server key is configured, cloud requests fail closed.
 
-## Implementation
+## Capabilities
 
-Static HTML/CSS/JavaScript, no build step, external fonts, or runtime dependencies. The service worker caches the application shell for offline reopening after the first successful load.
+- **Encrypted memory:** AES-GCM with a PBKDF2-derived key; the key is not stored. Add, search, delete, export, and import encrypted vaults.
+- **Portable memory:** encrypted manual backups can move between devices using the same passphrase. Automatic cloud sync and recovery are not provided.
+- **Multi-role AI:** planner, memory analyst, and safety reviewer work in sequence using selected local Ollama models or a per-message opt-in cloud model. Saved notes are included only as relevant context to the local service.
+- **Offline shell:** service worker caches the app after the first visit. Vault and deterministic planning remain available offline; Ollama AI requires the local service and installed model.
+- **Selected-file assistance:** a user-selected text file (up to 256 KB) is read only after the user clicks Analyze and is sent only to local Ollama. No directory browsing or file writes.
+- **Opt-in insights:** on-demand repetition counts over saved notes. No background monitoring or predictive claims.
+- **Supervised code drafts:** local model can draft a small module for review and download. Generated code is never executed, installed, or allowed to modify app policy.
+
+## Security and scope
+
+The Node server binds only to `127.0.0.1`; do not expose it to a LAN or the public internet. Its API has a strict static-file allowlist, loopback-host and same-origin checks, request limits, security headers, and a fixed loopback Ollama destination. The cloud route uses a fixed provider URL and keeps its API key on the server. The AI has no shell, arbitrary URL fetch, browser automation, device-control tools, or authority to write files. Choosing a file is the only file-read capability.
+
+This is not a security-audited password manager. Browser storage may be cleared, and a forgotten passphrase cannot be recovered. An encrypted backup is still sensitive; keep it private. Do not store credentials or highly sensitive personal data. Local model output may be wrong or unsafe—review it.
+
+**Not implemented:** autonomous Android/PC control, app/account integrations, automatic cross-device sync, background sensing, predictive surveillance, self-modifying core rules, and generated-code execution. These require additional threat modeling, permissions, and explicit product decisions; this prototype does not silently enable them.
+
+## Development
+
+No runtime package dependencies or build step are needed.
+
+```sh
+npm test
+```
