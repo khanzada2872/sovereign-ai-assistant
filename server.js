@@ -7,6 +7,7 @@ const fs = require('node:fs/promises');
 const ROOT = __dirname;
 const OLLAMA_URL = 'http://127.0.0.1:11434';
 const MAX_BODY_BYTES = 320 * 1024;
+const MAX_SYNC_BODY_BYTES = 8 * 1024 * 1024;
 const STATIC_FILES = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
   ['/index.html', ['index.html', 'text/html; charset=utf-8']],
@@ -27,13 +28,13 @@ function sendJson(response, status, data) {
   response.end(JSON.stringify(data));
 }
 
-function readJson(request) {
+function readJson(request, maxBodyBytes = MAX_BODY_BYTES) {
   return new Promise((resolve, reject) => {
     let size = 0;
     const chunks = [];
     request.on('data', (chunk) => {
       size += chunk.length;
-      if (size > MAX_BODY_BYTES) {
+      if (size > maxBodyBytes) {
         reject(Object.assign(new Error('Request body is too large.'), { status: 413 }));
         request.destroy();
         return;
@@ -56,6 +57,58 @@ async function getModels() {
   if (!response.ok) throw new Error('Ollama returned an error while listing models.');
   const payload = await response.json();
   return Array.isArray(payload.models) ? payload.models.filter((model) => typeof model.name === 'string') : [];
+}
+
+function getSyncConfiguration() {
+  const rawUrl = process.env.SYNC_URL;
+  const token = process.env.SYNC_TOKEN;
+  if (!rawUrl || !token) return { error: 'Set SYNC_URL and SYNC_TOKEN on this local server.' };
+  try {
+    const url = new URL(rawUrl);
+    const loopback = ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname);
+    if (
+      url.username
+      || url.password
+      || url.search
+      || url.hash
+      || !url.pathname.endsWith('/api/v1/vault')
+      || (url.protocol !== 'https:' && !(url.protocol === 'http:' && loopback))
+      || token.length < 32
+    ) {
+      return { error: 'Sync requires a valid vault endpoint, HTTPS (or loopback HTTP), and a 32+ character token.' };
+    }
+    return { url: url.href, token };
+  } catch {
+    return { error: 'SYNC_URL is not a valid URL.' };
+  }
+}
+
+async function readRemoteJson(response) {
+  const declaredSize = Number(response.headers.get('content-length') || 0);
+  if (declaredSize > MAX_SYNC_BODY_BYTES) throw new Error('Remote sync response is too large.');
+  const chunks = [];
+  let total = 0;
+  if (response.body) {
+    for await (const chunk of response.body) {
+      total += chunk.length;
+      if (total > MAX_SYNC_BODY_BYTES) throw new Error('Remote sync response is too large.');
+      chunks.push(chunk);
+    }
+  }
+  return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+}
+
+async function callSyncService(config, method, envelope, revision) {
+  const headers = { Authorization: `Bearer ${config.token}` };
+  const options = { method, headers, redirect: 'error', signal: AbortSignal.timeout(10000) };
+  if (method === 'PUT') {
+    headers['Content-Type'] = 'application/json';
+    headers[revision ? 'If-Match' : 'If-None-Match'] = revision ? `"${revision}"` : '*';
+    options.body = JSON.stringify({ envelope });
+  }
+  const response = await fetch(config.url, options);
+  const payload = await readRemoteJson(response);
+  return { status: response.status, payload };
 }
 
 function createServer() {
@@ -81,6 +134,56 @@ function createServer() {
         return sendJson(response, 200, { available: true, models: models.map(({ name, size, details }) => ({ name, size, family: details?.family || '' })) });
       } catch {
         return sendJson(response, 200, { available: false, models: [], error: 'Local Ollama is unavailable. Start Ollama and try again.' });
+      }
+    }
+    if (url.pathname === '/api/sync/status' && request.method === 'GET') {
+      const config = getSyncConfiguration();
+      return sendJson(response, 200, { configured: Boolean(config.url), error: config.error || '' });
+    }
+    if (url.pathname === '/api/sync/pull' && request.method === 'GET') {
+      const config = getSyncConfiguration();
+      if (!config.url) return sendJson(response, 503, { error: config.error });
+      try {
+        const result = await callSyncService(config, 'GET');
+        return sendJson(response, result.status, result.payload);
+      } catch {
+        return sendJson(response, 502, { error: 'Could not reach the configured sync service.' });
+      }
+    }
+    if (url.pathname === '/api/sync/push') {
+      const requestOrigin = request.headers.origin;
+      const expectedOrigin = `http://${request.headers.host}`;
+      const listenPort = server.address()?.port;
+      const allowedHosts = new Set([`127.0.0.1:${listenPort}`, `localhost:${listenPort}`]);
+      if (request.method !== 'POST') return sendJson(response, 405, { error: 'Method not allowed.' });
+      if (!requestOrigin || !allowedHosts.has(request.headers.host) || requestOrigin !== expectedOrigin || request.headers['content-type']?.split(';')[0] !== 'application/json') {
+        return sendJson(response, 403, { error: 'Sync requests must come from this app.' });
+      }
+      const config = getSyncConfiguration();
+      if (!config.url) return sendJson(response, 503, { error: config.error });
+      let payload;
+      try {
+        payload = await readJson(request, MAX_SYNC_BODY_BYTES);
+      } catch (error) {
+        if (!response.destroyed) sendJson(response, error.status || 400, { error: error.message });
+        return;
+      }
+      const envelope = payload?.envelope;
+      if (
+        envelope?.version !== 1
+        || envelope?.kdf !== 'PBKDF2-SHA-256'
+        || typeof envelope?.salt !== 'string'
+        || typeof envelope?.iv !== 'string'
+        || typeof envelope?.ciphertext !== 'string'
+        || (payload.revision !== null && payload.revision !== undefined && typeof payload.revision !== 'string')
+      ) {
+        return sendJson(response, 400, { error: 'Invalid encrypted vault envelope.' });
+      }
+      try {
+        const result = await callSyncService(config, 'PUT', envelope, payload.revision);
+        return sendJson(response, result.status, result.payload);
+      } catch {
+        return sendJson(response, 502, { error: 'Could not reach the configured sync service.' });
       }
     }
     if (url.pathname === '/api/chat' || url.pathname === '/api/cloud-chat') {

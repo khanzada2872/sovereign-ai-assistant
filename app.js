@@ -3,20 +3,24 @@
 const STORAGE_KEY = 'sovereign.encrypted-vault.v1';
 const MODEL_PREFS_KEY = 'sovereign.local-model-roles.v1';
 const INSIGHTS_OPT_IN_KEY = 'sovereign.insights.opt-in.v1';
+const SYNC_ENABLED_KEY = 'sovereign.sync.enabled.v1';
+const SYNC_REVISION_KEY = 'sovereign.sync.revision.v1';
 const PBKDF2_ITERATIONS = 310000;
 const MAX_SELECTED_FILE_BYTES = 256 * 1024;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 let vaultKey = null;
-let vaultData = { memories: [], proposals: [], audit: [], modules: [] };
+let vaultData = { memories: [], proposals: [], audit: [], modules: [], tombstones: [] };
 let isNewVault = false;
 let selectedFile = null;
 let lastModuleDraft = '';
 let lastModuleId = null;
 let toastTimer;
+let syncQueue = Promise.resolve();
 
 const $ = (selector) => document.querySelector(selector);
 const gate = $('#vault-gate');
+const emptyVault = () => ({ memories: [], proposals: [], audit: [], modules: [], tombstones: [] });
 
 function bytesToBase64(bytes) {
   let binary = '';
@@ -35,9 +39,8 @@ async function encryptVault(data, key, salt) {
   const encrypted = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, encoder.encode(JSON.stringify(data)));
   return { version: 1, kdf: 'PBKDF2-SHA-256', iterations: PBKDF2_ITERATIONS, salt: bytesToBase64(salt), iv: bytesToBase64(iv), ciphertext: bytesToBase64(new Uint8Array(encrypted)) };
 }
-async function decryptVault(envelope, passphrase) {
+async function decryptVaultWithKey(envelope, key) {
   if (envelope.version !== 1 || envelope.kdf !== 'PBKDF2-SHA-256') throw new Error('Unsupported backup format.');
-  const key = await deriveKey(passphrase, base64ToBytes(envelope.salt));
   const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: base64ToBytes(envelope.iv) }, key, base64ToBytes(envelope.ciphertext));
   const data = JSON.parse(decoder.decode(plain));
   if (!data || !Array.isArray(data.memories)) throw new Error('Vault data is invalid.');
@@ -48,10 +51,37 @@ async function decryptVault(envelope, passphrase) {
       proposals: Array.isArray(data.proposals) ? data.proposals : [],
       audit: Array.isArray(data.audit) ? data.audit : [],
       modules: Array.isArray(data.modules) ? data.modules : [],
+      tombstones: Array.isArray(data.tombstones) ? data.tombstones : [],
     },
   };
 }
-async function persistVault() {
+async function decryptVault(envelope, passphrase) {
+  const key = await deriveKey(passphrase, base64ToBytes(envelope.salt));
+  return decryptVaultWithKey(envelope, key);
+}
+function mergeVaultData(local, remote) {
+  const tombstones = new Map([...local.tombstones, ...remote.tombstones].map((item) => [`${item.kind}:${item.id}`, item]));
+  const deleted = new Set(tombstones.keys());
+  const mergeItems = (property, kind) => {
+    const items = new Map();
+    [...remote[property], ...local[property]].forEach((item) => items.set(item.id, item));
+    return [...items.values()]
+      .filter((item) => !deleted.has(`${kind}:${item.id}`))
+      .sort((a, b) => Date.parse(b.createdAt || 0) - Date.parse(a.createdAt || 0));
+  };
+  const audit = new Map();
+  [...remote.audit, ...local.audit].forEach((item) => audit.set(`${item.event}:${item.at}`, item));
+  const proposals = new Map();
+  [...remote.proposals, ...local.proposals].forEach((item) => proposals.set(item.id || JSON.stringify(item), item));
+  return {
+    memories: mergeItems('memories', 'memory'),
+    modules: mergeItems('modules', 'module'),
+    proposals: [...proposals.values()],
+    audit: [...audit.values()].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).slice(0, 100),
+    tombstones: [...tombstones.values()],
+  };
+}
+async function persistVault(options = {}) {
   if (!vaultKey) throw new Error('Unlock the vault before saving.');
   const salt = base64ToBytes(JSON.parse(localStorage.getItem(STORAGE_KEY)).salt);
   const envelope = await encryptVault(vaultData, vaultKey, salt);
@@ -60,6 +90,7 @@ async function persistVault() {
   renderModules();
   renderAudit();
   updateCounts();
+  if (options.sync !== false && $('#sync-enabled').checked) scheduleVaultSync();
 }
 function showToast(message) {
   const toast = $('#toast');
@@ -67,6 +98,115 @@ function showToast(message) {
   toast.classList.add('show');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => toast.classList.remove('show'), 2600);
+}
+function setSyncStatus(message) {
+  const status = $('#sync-state');
+  if (status) status.textContent = message;
+}
+async function updateSyncStatus() {
+  const toggle = $('#sync-enabled');
+  const button = $('#sync-now');
+  try {
+    const response = await fetch('/api/sync/status', { cache: 'no-store' });
+    const result = await response.json();
+    const enabled = result.configured && localStorage.getItem(SYNC_ENABLED_KEY) === 'true';
+    toggle.disabled = !result.configured;
+    toggle.checked = enabled;
+    button.disabled = !result.configured;
+    setSyncStatus(result.configured ? (enabled ? 'Automatic encrypted sync is enabled.' : 'Sync service configured; automatic sync is off.') : result.error);
+  } catch (error) {
+    toggle.disabled = true;
+    button.disabled = true;
+    setSyncStatus(`Could not check sync setup: ${error.message}`);
+  }
+}
+async function fetchRemoteVault() {
+  const response = await fetch('/api/sync/pull', { cache: 'no-store' });
+  let payload;
+  try { payload = await response.json(); } catch { payload = { error: 'Sync service returned invalid data.' }; }
+  return { response, payload };
+}
+async function pushVaultWithConflict(retries = 2) {
+  if (!vaultKey) throw new Error('Unlock your vault before synchronizing.');
+  const stored = localStorage.getItem(STORAGE_KEY);
+  if (!stored) throw new Error('No encrypted vault is available to sync.');
+  const response = await fetch('/api/sync/push', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      envelope: JSON.parse(stored),
+      revision: localStorage.getItem(SYNC_REVISION_KEY),
+    }),
+    cache: 'no-store',
+  });
+  const result = await response.json();
+  if (response.status === 409 && retries > 0) {
+    const remote = await fetchRemoteVault();
+    if (!remote.response.ok) throw new Error(remote.payload.error || 'Could not reconcile the remote vault.');
+    let remoteData;
+    try {
+      remoteData = await decryptVaultWithKey(remote.payload.envelope, vaultKey);
+    } catch {
+      throw new Error('Remote vault uses another encryption key. Export this device’s backup, then use Sync now to review the remote copy.');
+    }
+    vaultData = mergeVaultData(vaultData, remoteData.data);
+    localStorage.setItem(SYNC_REVISION_KEY, remote.payload.revision);
+    await persistVault({ sync: false });
+    return pushVaultWithConflict(retries - 1);
+  }
+  if (!response.ok) throw new Error(result.error || 'Encrypted sync failed.');
+  localStorage.setItem(SYNC_REVISION_KEY, result.revision);
+  setSyncStatus(`Synced encrypted vault · ${new Date().toLocaleTimeString()}`);
+}
+function scheduleVaultSync() {
+  setSyncStatus('Syncing encrypted vault…');
+  syncQueue = syncQueue
+    .then(() => pushVaultWithConflict())
+    .catch((error) => {
+      setSyncStatus(`Saved on this device; sync needs attention: ${error.message}`);
+    });
+}
+async function syncVaultNow() {
+  if (!vaultKey) return showToast('Unlock your vault before syncing.');
+  setSyncStatus('Checking the encrypted remote vault…');
+  const remote = await fetchRemoteVault();
+  if (remote.response.status === 404) {
+    localStorage.removeItem(SYNC_REVISION_KEY);
+    await pushVaultWithConflict();
+    return showToast('Encrypted vault uploaded to your sync service.');
+  }
+  if (!remote.response.ok) throw new Error(remote.payload.error || 'Could not read the remote vault.');
+  let remoteData;
+  let adoptedRemoteKey = false;
+  try {
+    remoteData = await decryptVaultWithKey(remote.payload.envelope, vaultKey);
+  } catch {
+    const passphrase = window.prompt('Enter the passphrase used for the remote vault:');
+    if (passphrase === null) {
+      setSyncStatus('Sync cancelled; local vault was not changed.');
+      return;
+    }
+    try {
+      remoteData = await decryptVault(remote.payload.envelope, passphrase);
+    } catch (error) {
+      if (error.name === 'OperationError') throw new Error('That passphrase did not unlock the remote vault; local data was kept.');
+      throw error;
+    }
+    if (!confirm('Merge the remote vault with this device? Your local data will be re-encrypted with the remote vault’s key. Export a backup first if you may need to restore it separately.')) {
+      setSyncStatus('Remote vault not merged; local data was kept.');
+      return;
+    }
+    vaultKey = remoteData.key;
+    vaultData = mergeVaultData(vaultData, remoteData.data);
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(remote.payload.envelope));
+    adoptedRemoteKey = true;
+  }
+  if (!adoptedRemoteKey) vaultData = mergeVaultData(vaultData, remoteData.data);
+  localStorage.setItem(SYNC_REVISION_KEY, remote.payload.revision);
+  audit('sync.remote_pulled');
+  await persistVault({ sync: false });
+  await pushVaultWithConflict();
+  showToast('Encrypted vaults reconciled.');
 }
 function audit(event) {
   vaultData.audit.unshift({ event, at: new Date().toISOString() });
@@ -235,7 +375,7 @@ async function onVaultSubmit(event) {
       if (passphrase !== $('#vault-confirm').value) throw new Error('Passphrases do not match.');
       const salt = crypto.getRandomValues(new Uint8Array(16));
       vaultKey = await deriveKey(passphrase, salt);
-      vaultData = { memories: [], proposals: [], audit: [], modules: [] };
+      vaultData = emptyVault();
       localStorage.setItem(STORAGE_KEY, JSON.stringify(await encryptVault(vaultData, vaultKey, salt)));
       audit('vault.created');
       await persistVault();
@@ -257,7 +397,7 @@ async function onVaultSubmit(event) {
 }
 function lockVault() {
   vaultKey = null;
-  vaultData = { memories: [], proposals: [], audit: [], modules: [] };
+  vaultData = emptyVault();
   selectedFile = null;
   lastModuleDraft = '';
   lastModuleId = null;
@@ -461,6 +601,7 @@ function bindEvents() {
     }
     const remove = event.target.closest('[data-delete-module]');
     if (!remove) return;
+    vaultData.tombstones.push({ kind: 'module', id: remove.dataset.deleteModule, at: new Date().toISOString() });
     vaultData.modules = vaultData.modules.filter((item) => item.id !== remove.dataset.deleteModule);
     audit('module.draft_deleted');
     if (lastModuleId === remove.dataset.deleteModule) {
@@ -483,6 +624,24 @@ function bindEvents() {
     $('#insights-output').textContent = '';
   });
   $('#analyze-insights').addEventListener('click', analyzeSavedMemories);
+  $('#sync-enabled').checked = localStorage.getItem(SYNC_ENABLED_KEY) === 'true';
+  $('#sync-enabled').addEventListener('change', async (event) => {
+    localStorage.setItem(SYNC_ENABLED_KEY, String(event.target.checked));
+    if (!event.target.checked) {
+      setSyncStatus('Automatic sync disabled. Your local vault is unchanged.');
+      return;
+    }
+    syncQueue = syncQueue.then(() => syncVaultNow()).catch((error) => {
+      setSyncStatus(`Sync needs attention: ${error.message}`);
+      showToast(`Sync failed: ${error.message}`);
+    });
+  });
+  $('#sync-now').addEventListener('click', () => {
+    syncQueue = syncQueue.then(() => syncVaultNow()).catch((error) => {
+      setSyncStatus(`Sync needs attention: ${error.message}`);
+      showToast(`Sync failed: ${error.message}`);
+    });
+  });
   $('#selected-file').addEventListener('change', (event) => {
     selectedFile = event.target.files[0] || null;
     $('#selected-file-name').textContent = selectedFile ? `${selectedFile.name} · ${(selectedFile.size / 1024).toFixed(1)} KB · only analyzed after you click` : 'Choose one text file. It is read only after your selection and never uploaded.';
@@ -509,6 +668,7 @@ function bindEvents() {
   $('#memory-list').addEventListener('click', async (event) => {
     const button = event.target.closest('[data-delete]');
     if (!button) return;
+    vaultData.tombstones.push({ kind: 'memory', id: button.dataset.delete, at: new Date().toISOString() });
     vaultData.memories = vaultData.memories.filter((item) => item.id !== button.dataset.delete);
     audit('memory.deleted');
     try { await persistVault(); showToast('Memory deleted.'); } catch (error) { showToast(`Could not delete memory: ${error.message}`); }
@@ -539,6 +699,7 @@ async function start() {
   updateCounts();
   setGateMode(!stored);
   refreshModels(false);
+  updateSyncStatus();
   if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('./sw.js').catch(() => {});
 }
 start().catch((error) => {

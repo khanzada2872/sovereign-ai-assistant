@@ -5,7 +5,8 @@
   "description": "A local-first personal assistant with encrypted memory and permission-first AI tools",
   "scripts": {
     "start": "node server.js",
-    "test": "node --test"
+    "sync-server": "python3 sync_server.py",
+    "test": "node --test && python3 -m unittest -v"
   },
   "engines": {
     "node": ">=20"
